@@ -12,7 +12,7 @@ load_dotenv()  # Load environment variables from .env file
 from edi850 import parse_850
 from api_post import post_order
 from validate import validate_order
-from db import init_db, save_order, order_summary
+from db import init_db, save_order, update_status
 
 
 def print_po_lines(po_lines):
@@ -80,16 +80,26 @@ if __name__ == "__main__":
 
     conn = sqlite3.connect("orders.db")
     init_db(conn)
-    try:
-        save_order(conn, order)
-    except sqlite3.IntegrityError:
-        print("PO already loaded")
-        raise SystemExit(3)  # duplicate PO
+    row = conn.execute(
+        "select guid, status from order_header where po_number = ?", (order.po_number,)
+    ).fetchone()
+
+    if row is None:
+        save_order(conn, order)  # new order, status 'received'
+        guid = order.guid
+    elif row["status"] == "received":
+        guid = row["guid"]  # earlier post failed: retry it
+    else:
+        print("PO already posted")  # status 'posted': genuine duplicate
+        raise SystemExit(3)
 
     payload = json.loads(json.dumps(asdict(order), default=str))
 
     if post_order(url, api_key, payload):
         # Post the order to the API endpoint
+        update_status(conn, order.guid, "posted")
         print("Order posted successfully.")
     else:
         raise SystemExit(1)  # Exit the program if the order post fails
+
+    conn.close()

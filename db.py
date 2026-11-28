@@ -16,6 +16,8 @@ create table if not exists order_header (
     ship_state text,
     ship_zip text,
     declared_line_count integer
+    status text  not null default 'received'
+    check (status in ('received', 'posted', 'failed'))
 );
 create table if not exists order_line (
     guid text not null references order_header
@@ -43,7 +45,7 @@ def save_order(conn: sqlite3.Connection, order: Order) -> None:
             "(guid, po_number, po_date, "
             "ship_name, ship_address, ship_city, ship_state, ship_zip, "
             "declared_line_count) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?,?)",
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 order.guid,
                 order.po_number,
@@ -54,6 +56,7 @@ def save_order(conn: sqlite3.Connection, order: Order) -> None:
                 order.ship_to.state,
                 order.ship_to.zip,
                 order.declared_line_count,
+                "received",
             ),
         )
         for line in order.lines:
@@ -113,13 +116,13 @@ def load_order(conn: sqlite3.Connection, guid: str) -> Order | None:
     return order
 
 
-def order_summary(conn: sqlite3.Connection):
+def order_summary(conn: sqlite3.Connection) -> list[tuple[str, str, int]]:
     conn.row_factory = sqlite3.Row
     po_summary = []
     for row in conn.execute(
         "select h.guid, h.po_number, count(l.line_no) as line_count "
         "from order_header h "
-        "join order_line l on h.guid = l.guid "
+        "left outer join order_line l on h.guid = l.guid "
         "group by h.guid "
         "order by po_number "
     ):
@@ -132,3 +135,13 @@ def order_summary(conn: sqlite3.Connection):
         )
 
     return po_summary
+
+
+def update_status(conn: sqlite3.Connection, guid: str, status: str) -> bool:
+    """Set the order's status; return False if no order has that guid."""
+    with conn:
+        cursor = conn.execute(
+            "update order_header set status = ? where guid = ?",
+            (status, guid),
+        )
+    return cursor.rowcount == 1
