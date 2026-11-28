@@ -5,6 +5,7 @@ import os
 from dataclasses import asdict
 from dotenv import load_dotenv
 import sqlite3
+from contextlib import closing
 
 load_dotenv()  # Load environment variables from .env file
 
@@ -78,28 +79,28 @@ if __name__ == "__main__":
         print("order not posted due to problems detected.")
         raise SystemExit(2)  # exit the program if validation failed
 
-    conn = sqlite3.connect("orders.db")
-    init_db(conn)
-    row = conn.execute(
-        "select guid, status from order_header where po_number = ?", (order.po_number,)
-    ).fetchone()
+    with closing(sqlite3.connect("orders.db")) as conn:
+        init_db(conn)
+        row = conn.execute(
+            "select guid, status from order_header where po_number = ?",
+            (order.po_number,),
+        ).fetchone()
 
-    if row is None:
-        save_order(conn, order)  # new order, status 'received'
-        guid = order.guid
-    elif row["status"] == "received":
-        guid = row["guid"]  # earlier post failed: retry it
-    else:
-        print("PO already posted")  # status 'posted': genuine duplicate
-        raise SystemExit(3)
+        if row is None:
+            save_order(conn, order)  # new order, status 'received'
+            guid = order.guid
+        elif row["status"] == "received":
+            guid = row["guid"]  # earlier post failed: retry it
+        else:
+            print("PO already posted")  # status 'posted': genuine duplicate
+            raise SystemExit(3)
 
-    payload = json.loads(json.dumps(asdict(order), default=str))
+        payload = json.loads(json.dumps(asdict(order), default=str))
 
-    if post_order(url, api_key, payload):
-        # Post the order to the API endpoint
-        update_status(conn, order.guid, "posted")
-        print("Order posted successfully.")
-    else:
-        raise SystemExit(1)  # Exit the program if the order post fails
-
-    conn.close()
+        if post_order(url, api_key, payload):
+            # Post the order to the API endpoint
+            if not update_status(conn, guid, "posted"):
+                print(f"Warning: posted, but could not update status for {guid}")
+            print("Order posted successfully.")
+        else:
+            raise SystemExit(1)  # Exit the program if the order post fails

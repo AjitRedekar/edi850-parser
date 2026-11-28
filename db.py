@@ -15,7 +15,7 @@ create table if not exists order_header (
     ship_city text,
     ship_state text,
     ship_zip text,
-    declared_line_count integer
+    declared_line_count integer,
     status text  not null default 'received'
     check (status in ('received', 'posted', 'failed'))
 );
@@ -44,8 +44,8 @@ def save_order(conn: sqlite3.Connection, order: Order) -> None:
             "INSERT INTO order_header "
             "(guid, po_number, po_date, "
             "ship_name, ship_address, ship_city, ship_state, ship_zip, "
-            "declared_line_count) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "declared_line_count, status) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?,?)",
             (
                 order.guid,
                 order.po_number,
