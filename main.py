@@ -13,7 +13,7 @@ load_dotenv()  # Load environment variables from .env file
 from edi850 import parse_850
 
 from validate import validate_order
-from db import process_order
+from pipeline import process_order
 
 
 def print_po_lines(po_lines):
@@ -80,4 +80,5 @@ if __name__ == "__main__":
         raise SystemExit(2)  # exit the program if validation failed
 
     with closing(sqlite3.connect("orders.db")) as conn:
-        process_order(conn, order, url, api_key)
+        exit_code = process_order(conn, order, url, api_key)
+    raise SystemExit(exit_code)

@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from db import init_db, load_order, save_order, order_summary, process_order
+from db import init_db, load_order, save_order, order_summary
 from edi850 import parse_850
 from models import Order
 

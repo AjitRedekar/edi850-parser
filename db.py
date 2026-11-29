@@ -1,11 +1,10 @@
 import sqlite3
-import json
 
 from datetime import date
 from decimal import Decimal
 
+
 from models import Address, Order, OrderLine
-from api_post import post_order
 
 SCHEMA = """
 create table if not exists order_header (
@@ -147,33 +146,3 @@ def update_status(conn: sqlite3.Connection, guid: str, status: str) -> bool:
             (status, guid),
         )
     return cursor.rowcount == 1
-
-
-def process_order(conn, order, url, api_key) -> int:
-    """Save, post and record status; return an exit code (0 = success)."""
-
-    init_db(conn)
-    conn.row_factory = sqlite3.Row
-    row = conn.execute(
-        "select guid, status from order_header where po_number = ?",
-        (order.po_number,),
-    ).fetchone()
-
-    if row is None:
-        save_order(conn, order)  # new order, status 'received'
-        guid = order.guid
-    elif row["status"] == "received":
-        guid = row["guid"]  # earlier post failed: retry it
-    else:
-        print("PO already posted")  # status 'posted': genuine duplicate
-        raise SystemExit(3)
-
-    payload = json.loads(json.dumps(asdict(order), default=str))
-
-    if post_order(url, api_key, payload):
-        # Post the order to the API endpoint
-        if not update_status(conn, guid, "posted"):
-            print(f"Warning: posted, but could not update status for {guid}")
-        print("Order posted successfully.")
-    else:
-        raise SystemExit(1)  # Exit the program if the order post fails
