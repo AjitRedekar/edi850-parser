@@ -1,22 +1,7 @@
 import requests
 
 from api_post import post_order
-
-
-class FakeResponse:
-    """Stands in for requests.Response: only the parts post_order uses."""
-
-    def __init__(self, status_code, body):
-        self.status_code = status_code
-        self._body = body
-        self.text = str(body)
-
-    def raise_for_status(self):
-        if self.status_code >= 400:
-            raise requests.HTTPError(f"{self.status_code} error")
-
-    def json(self):
-        return self._body
+from fakes import FakeResponse
 
 
 def test_post_success(monkeypatch):
