@@ -80,12 +80,12 @@ if __name__ == "__main__":
         print("order not posted due to problems detected.")
         raise SystemExit(2)  # exit the program if validation failed
 
-    content = (
-        "Summarize the EDI 850 purchase order: who is ordering. what,"
-        " how much and anything unusual.\n\n"
-        f"<order>\n{json.dumps(asdict(order), indent=2, default=str)} \n</order> "
-    )
-    print(summarize_order(content))  # Print the summary of the order
+    if os.environ.get("ANTHROPIC_API_KEY"):
+        summary = summarize_order(order)
+        if summary:
+            print(summary)
+    else:
+        print("ANTHROPIC_API_KEY not set; skipping summary.")
 
     with closing(sqlite3.connect("orders.db")) as conn:
         exit_code = process_order(conn, order, url, api_key)

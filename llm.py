@@ -1,39 +1,41 @@
 from anthropic import Anthropic
-from dotenv import load_dotenv
 from dataclasses import asdict
+
 import json
 
-from edi850 import parse_850
+from models import Order
 
-load_dotenv()  # load Anthropic api key into the environment
 client = Anthropic()  # read Anthropic api key
 
 
-def summarize_order(content: str) -> str:
-    message = client.messages.create(
-        model="claude-haiku-5-5",
-        max_tokens=2000,
-        messages=[
-            {
-                "role": "user",
-                "content": content,
-            }
-        ],
-        system="You are an EDI analyst. Answer in plain English for a warehouse supervisor.",
+def summarize_order(order: Order) -> str | None:
+    if order is None:
+        print("No order to summarize.")
+        return None
+
+    content = (
+        "Summarize the EDI 850 purchase order: who is ordering. what,"
+        " how much and anything unusual.\n\n"
+        f"<order>\n{json.dumps(asdict(order), indent=2, default=str)} \n</order> "
     )
+    try:
+        message = client.messages.create(
+            model="claude-haiku-5-5",
+            max_tokens=2000,
+            messages=[
+                {
+                    "role": "user",
+                    "content": content,
+                }
+            ],
+            system="You are an EDI analyst. Answer in plain English for a warehouse supervisor.",
+        )
+    except anthropic.APIError as e:
+        print(f"Summary unavailable: {e}")
+        return None
 
     if message.stop_reason == "max_tokens":
         print("Warning: response was cut off by max_tokens")
 
-    return_message = "<summary>\n"
-    for block in message.content:
-        if block.type == "text":
-            return_message += block.text
-            return_message += "\n"
-    return_message += "</summary>"
-
-    return_message += (
-        f"\n\n<usage_info>{message.usage} </usage_info>"  # input and output tokens
-    )
-
-    return return_message
+    text = "".join(block.text for block in message.content if block.type == "text")
+    return text or None
