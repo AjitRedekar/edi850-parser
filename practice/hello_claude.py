@@ -9,38 +9,47 @@ load_dotenv()  # load Anthropic api key into the environment
 client = Anthropic()  # read Anthropic api key
 
 
-def processContent(piRole: str, piContent: str, piSystem: str):
+def summarize_order(token_limit: int, content: str, system: str):
     message = client.messages.create(
         model="claude-haiku-5-5",
-        max_tokens=300,
+        max_tokens=token_limit,
         messages=[
             {
-                "role": piRole,
-                "content": piContent,
-            }  # type: ignore
+                "role": "user",
+                "content": content,
+            }
         ],
-        system=piSystem,
+        system=system,
     )
 
     return message
 
 
 # practice#1
-# role = "user"
 # conetent = "Explain an EDI 850 purchase order in two sentences."
 # system = "You are an EDI analyst. Answer in plain English for a warehouse supervisor."
-# message = processContent(role, conetent, system)
+# token_limit = 300
+# message = summarize_order(token_limit, conetent, system)
 
 # practice#2
-role = "user"
+token_limit = 2000
 order = parse_850("tests/data/sample.850")
-content = f"Summarize the EDI 850 purchase order. who is ordering? what, how much and anythin unusual. JSON string: {json.dumps(asdict(order), default=str)}"
+content = (
+    "Summarize the EDI 850 purchase order: who is ordering. what,"
+    " how much and anything unusual.\n\n"
+    f"<order>\n{json. dumps(asdict(order), default=str)} \n</order> "
+)
 system = "You are an EDI analyst. Answer in plain English for a warehouse supervisor."
 # print(content)
 
-message = processContent(role, content, system)
+message = summarize_order(token_limit, content, system)
+
+if message.stop_reason == "max_tokens":
+    print("Warning: response was cut off by max_tokens")
+
 for block in message.content:
     if block.type == "text":
         print(block.text)
 
-print(message.usage)  # input and outpuc tokens
+
+print(message.stop_reason, message.usage)  # input and outpuc tokens

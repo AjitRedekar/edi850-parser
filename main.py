@@ -14,6 +14,7 @@ from edi850 import parse_850
 
 from validate import validate_order
 from pipeline import process_order
+from llm import summarize_order
 
 
 def print_po_lines(po_lines):
@@ -78,6 +79,13 @@ if __name__ == "__main__":
     if len(problems) > 0:
         print("order not posted due to problems detected.")
         raise SystemExit(2)  # exit the program if validation failed
+
+    content = (
+        "Summarize the EDI 850 purchase order: who is ordering. what,"
+        " how much and anything unusual.\n\n"
+        f"<order>\n{json.dumps(asdict(order), indent=2, default=str)} \n</order> "
+    )
+    print(summarize_order(content))  # Print the summary of the order
 
     with closing(sqlite3.connect("orders.db")) as conn:
         exit_code = process_order(conn, order, url, api_key)
