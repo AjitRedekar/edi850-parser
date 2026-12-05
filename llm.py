@@ -1,20 +1,16 @@
-from anthropic import Anthropic
+import anthropic
 from dataclasses import asdict
-
 import json
 
 from models import Order
 
-client = Anthropic()  # read Anthropic api key
+client = anthropic.Anthropic()  # read Anthropic api key
 
 
 def summarize_order(order: Order) -> str | None:
-    if order is None:
-        print("No order to summarize.")
-        return None
 
     content = (
-        "Summarize the EDI 850 purchase order: who is ordering. what,"
+        "Summarize the EDI 850 purchase order: who is ordering, what,"
         " how much and anything unusual.\n\n"
         f"<order>\n{json.dumps(asdict(order), indent=2, default=str)} \n</order> "
     )
