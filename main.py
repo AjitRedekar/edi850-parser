@@ -90,7 +90,7 @@ if __name__ == "__main__":
             print(review.summary)
             for finding in review.findings:
                 print(
-                    f"Severity: {finding.severity}, Finding#: {finding.finding_no}, Message: {finding.message}"
+                    f"Severity: {finding.severity}, Finding#: {finding.line_no}, Message: {finding.message}"
                 )
 
     else:

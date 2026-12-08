@@ -39,7 +39,7 @@ class Order:
 
 
 class Finding(BaseModel):
-    finding_no: int | None
+    line_no: int | None
     severity: Literal["low", "medium", "high"]
     message: str
 

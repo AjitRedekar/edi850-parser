@@ -101,7 +101,7 @@ def order_to_review():
 def test_review_order_returns_findings(monkeypatch, order_to_review):
     expected = OrderReview(
         summary="Order from ACME for 3 items.",
-        findings=[Finding(finding_no=2, severity="high", message="Price is too high")],
+        findings=[Finding(line_no=2, severity="high", message="Price is too high")],
     )
 
     def fake_parse(**kwargs):
