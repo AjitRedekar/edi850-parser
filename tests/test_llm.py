@@ -5,6 +5,7 @@ import httpx2
 import llm
 from edi850 import parse_850
 from pathlib import Path
+from models import Finding, OrderReview
 
 DATA = Path(__file__).parent / "data"
 
@@ -21,6 +22,14 @@ class FakeMessage:
         self.stop_reason = stop_reason
 
 
+class FakeParsedResponse:
+    """Stands in for the response from client.messages.parse."""
+
+    def __init__(self, parsed_output, stop_reason="end_turn"):
+        self.parsed_output = parsed_output
+        self.stop_reason = stop_reason
+
+
 @pytest.fixture
 def order():
     parsed = parse_850(DATA / "good.850")
@@ -28,7 +37,7 @@ def order():
     return parsed
 
 
-def test_summary_returns_model_text(monkeypatch, order):
+def test_summary_returns_model_text(monkeypatch: pytest.MonkeyPatch, order: llm.Order):
     sent = {}
 
     def fake_create(**kwargs):
@@ -42,7 +51,7 @@ def test_summary_returns_model_text(monkeypatch, order):
     assert "4500123462" in sent["messages"][0]["content"]  # the order was sent]
 
 
-def test_api_error_returns_none(monkeypatch, order):
+def test_api_error_returns_none(monkeypatch: pytest.MonkeyPatch, order: llm.Order):
 
     def fake_create(**kwargs):
         request = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
@@ -54,7 +63,11 @@ def test_api_error_returns_none(monkeypatch, order):
     assert result is None
 
 
-def test_max_tokens_warning(monkeypatch, capsys, order):
+def test_max_tokens_warning(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    order: llm.Order,
+):
 
     def fake_create(**kwargs):
 
@@ -67,7 +80,7 @@ def test_max_tokens_warning(monkeypatch, capsys, order):
     assert "max_tokens" in capsys.readouterr().out
 
 
-def test_no_text_returns_none(monkeypatch, order):
+def test_no_text_returns_none(monkeypatch: pytest.MonkeyPatch, order: llm.Order):
 
     def fake_create(**kwargs):
         return FakeMessage("", stop_reason="end_turn")
@@ -76,3 +89,26 @@ def test_no_text_returns_none(monkeypatch, order):
 
     result = llm.summarize_order(order)
     assert result is None
+
+
+@pytest.fixture
+def order_to_review():
+    parsed = parse_850(DATA / "good_hp.850")
+    assert parsed is not None
+    return parsed
+
+
+def test_review_order_returns_findings(monkeypatch, order_to_review):
+    expected = OrderReview(
+        summary="Order from ACME for 3 items.",
+        findings=[Finding(finding_no=2, severity="high", message="Price is too high")],
+    )
+
+    def fake_parse(**kwargs):
+        return FakeParsedResponse(expected)
+
+    monkeypatch.setattr(llm.client.messages, "parse", fake_parse)
+
+    result = llm.review_order(order_to_review)
+
+    assert result == expected

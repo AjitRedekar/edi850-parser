@@ -1,6 +1,8 @@
 from dataclasses import dataclass, field
 from decimal import Decimal
 from datetime import date
+from typing import Literal
+from pydantic import BaseModel
 
 
 @dataclass(slots=True)
@@ -34,3 +36,14 @@ class Order:
     lines: list[OrderLine] = field(default_factory=list)
     guid: str | None = None
     declared_line_count: int | None = None
+
+
+class Finding(BaseModel):
+    finding_no: int | None
+    severity: Literal["low", "medium", "high"]
+    message: str
+
+
+class OrderReview(BaseModel):
+    summary: str
+    findings: list[Finding]

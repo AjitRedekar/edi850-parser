@@ -14,7 +14,7 @@ from edi850 import parse_850
 
 from validate import validate_order
 from pipeline import process_order
-from llm import summarize_order
+from llm import summarize_order, review_order
 
 
 def print_po_lines(po_lines):
@@ -81,9 +81,18 @@ if __name__ == "__main__":
         raise SystemExit(2)  # exit the program if validation failed
 
     if os.environ.get("ANTHROPIC_API_KEY"):
-        summary = summarize_order(order)
-        if summary:
-            print(summary)
+        # summary = summarize_order(order)
+        # if summary:
+        #     print(summary)
+
+        review = review_order(order)
+        if review:
+            print(review.summary)
+            for finding in review.findings:
+                print(
+                    f"Severity: {finding.severity}, Finding#: {finding.finding_no}, Message: {finding.message}"
+                )
+
     else:
         print("ANTHROPIC_API_KEY not set; skipping summary.")
 
