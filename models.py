@@ -2,7 +2,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from datetime import date
 from typing import Literal
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 @dataclass(slots=True)
@@ -39,7 +39,9 @@ class Order:
 
 
 class Finding(BaseModel):
-    line_no: int | None
+    line_no: int | None = Field(
+        description="PO1 line number the finding is about; null for the order header"
+    )
     severity: Literal["low", "medium", "high"]
     message: str
 
