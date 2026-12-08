@@ -60,7 +60,7 @@ def practice2():
 
 
 def practice3():
-    for i in range(1, 4):
+    for i in range(1, 3):
         print(f"attempt: {i}")
         order = parse_850("tests/data/good.850")
         if order:
@@ -69,8 +69,20 @@ def practice3():
                 print(review.summary)
                 for finding in review.findings:
                     print(
-                        f"Line {finding.finding_no}: {finding.severity} - {finding.message}"
+                        f"Line {finding.line_no}: {finding.severity} - {finding.message}"
                     )
 
 
-practice3()
+def practice4():
+    order = parse_850("tests/data/good_hp.850")
+    if order:
+        review = review_order(order)
+        if review is not None:
+            print(review.summary)
+            for finding in review.findings:
+                print(
+                    f"Severity: {finding.severity}, Finding#: {finding.line_no}, Message: {finding.message}"
+                )
+
+
+practice4()
