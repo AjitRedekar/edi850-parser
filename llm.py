@@ -51,8 +51,7 @@ def summarize_order(order: Order) -> str | None:
 
 def review_order(order: Order) -> OrderReview | None:
     content = (
-        "Summarize the EDI 850 purchase order: who is ordering, what,"
-        " how much and anything unusual.\n\n"
+        "Review this EDI 850 purchase order.\n\n"
         f"<order>\n{json.dumps(asdict(order), indent=2, default=str)} \n</order> "
     )
     try:

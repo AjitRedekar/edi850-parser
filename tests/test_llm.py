@@ -48,7 +48,7 @@ def test_summary_returns_model_text(monkeypatch: pytest.MonkeyPatch, order: llm.
 
     result = llm.summarize_order(order)
     assert result == "Order from ACME for 3 items."
-    assert "4500123462" in sent["messages"][0]["content"]  # the order was sent]
+    assert "4500123462" in sent["messages"][0]["content"]  # the order was sent
 
 
 def test_api_error_returns_none(monkeypatch: pytest.MonkeyPatch, order: llm.Order):
@@ -112,3 +112,17 @@ def test_review_order_returns_findings(monkeypatch, order_to_review):
     result = llm.review_order(order_to_review)
 
     assert result == expected
+
+
+def test_api_error_in_review_order_returns_none(
+    monkeypatch: pytest.MonkeyPatch, order_to_review: llm.Order
+):
+
+    def fake_parse(**kwargs):
+        request = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
+        raise anthropic.APIConnectionError(request=request)
+
+    monkeypatch.setattr(llm.client.messages, "parse", fake_parse)
+
+    result = llm.review_order(order_to_review)
+    assert result is None
