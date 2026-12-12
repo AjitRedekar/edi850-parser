@@ -5,25 +5,32 @@ from datetime import date
 import pytest
 
 from edi850 import parse_850
-from models import OrderLine
+from models import OrderLine, Order
 
 DATA = Path(__file__).parent / "data"
 
 
+def load(name: str) -> Order:
+    """Parse a test file; fail the test clearly if it isn't a valid 850."""
+    order = parse_850(DATA / name)
+    assert order is not None, f"{name} did not parse"
+    return order
+
+
 def test_header_fields():
-    order = parse_850(DATA / "sample.850")
+    order = load("sample.850")
     assert order.po_number == "4500123456"
     assert order.ship_to.city == "COLUMBUS"
 
 
 def test_bill_to_does_not_overwrite_ship_to():
-    order = parse_850(DATA / "bill_to.850")
+    order = load("bill_to.850")
     assert order.ship_to.name == "ACME RETAIL DC 7"
     assert order.ship_to.city == "COLUMBUS"
 
 
 def test_short_N4_gets_city():
-    order = parse_850(DATA / "short_n4.850")
+    order = load("short_n4.850")
     assert order.ship_to.city == "COLUMBUS"
     assert order.ship_to.state is None
     assert order.ship_to.zip is None
@@ -35,7 +42,7 @@ def test_not_850_returns_none():
 
 def test_missing_file_raises():
     with pytest.raises(FileNotFoundError):
-        parse_850(DATA / "does_not_exist.850")
+        load("does_not_exist.850")
 
 
 def test_extended_value():
@@ -44,7 +51,7 @@ def test_extended_value():
 
 
 def test_first_line_values():
-    order = parse_850(DATA / "sample.850")
+    order = load("sample.850")
     assert order.po_date == date(2026, 10, 23)
     line = order.lines[0]
     assert line.qty == 24
@@ -69,5 +76,5 @@ def test_first_line_values():
     ],
 )
 def test_line_numbers(file_name, expected_lines):
-    order = parse_850(DATA / file_name)
+    order = load(file_name)
     assert [line.line_no for line in order.lines] == expected_lines

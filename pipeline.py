@@ -22,18 +22,24 @@ def process_order(
 
     if row is None:
         save_order(conn, order)  # new order, status 'received'
-
         review = review_order(order)  # review from Anthropic llm
-        if review:
-            if review.findings:
-                save_findings(conn, order.guid, review.findings)
+        if review is not None and review.findings:
+            save_findings(conn, order.guid, review.findings)
 
-                if any(f.severity == "high" for f in review.findings):
-                    update_status(conn, order.guid, "held")
-                    return 4  # exit code for held order due to high severity findings
-
-    elif row["status"] == "received":
+            if any(f.severity == "high" for f in review.findings):
+                update_status(conn, order.guid, "held")
+                print("Order held for review:")
+                for f in review.findings:
+                    print(f"  [{f.severity}] line {f.line_no}: {f.message}")
+                return 4  # exit code for held order due to high severity findings
+    elif row["status"] in ("received", "approved"):
         order.guid = row["guid"]  # retry: reuse the stored guid
+    elif row["status"] == "held":
+        print("PO is held for review; approve or reject it first")
+        return 4
+    elif row["status"] == "rejected":
+        print("PO was rejected; it will not be posted")
+        return 5
     else:
         print("PO already posted")
         return 3
