@@ -34,7 +34,7 @@ create table if not exists review_finding (
     guid text not null references order_header
     , line_no integer
     , severity text not null check (severity in ('low', 'medium', 'high'))
-    , message text 
+    , message text not null
 );
 """
 
@@ -152,6 +152,15 @@ def update_status(conn: sqlite3.Connection, guid: str, status: str) -> bool:
             (status, guid),
         )
     return cursor.rowcount == 1
+
+
+def load_status(conn: sqlite3.Connection, guid: str) -> str | None:
+    """Return the order's status, or None if no order has that guid."""
+    conn.row_factory = sqlite3.Row
+    row = conn.execute(
+        "select status from order_header where guid = ?", (guid,)
+    ).fetchone()
+    return row["status"] if row else None
 
 
 def save_findings(conn: sqlite3.Connection, guid: str, findings: list[Finding]) -> None:

@@ -5,7 +5,7 @@ import pytest
 import requests
 
 from edi850 import parse_850
-from fakes import FakeResponse, fake_post_failing, fake_post_ok
+from fakes import fake_post_failing, fake_post_ok
 
 from models import Order, Finding, OrderReview
 import pipeline
@@ -35,6 +35,43 @@ def status_of(conn, po_number):
     ).fetchone()[0]
 
 
+@pytest.fixture(autouse=True)
+def no_findings(monkeypatch):
+    """By default the model finds nothing; tests that need findings override this."""
+    monkeypatch.setattr(
+        pipeline, "review_order", lambda order: OrderReview(summary="ok", findings=[])
+    )
+
+
+def fake_review(*findings):
+    """Return a fake review_order that reports the given findings."""
+    review = OrderReview(summary="test review", findings=list(findings))
+    return lambda order: review
+
+
+def fake_post_must_not_be_called(*args, **kwargs):
+    raise AssertionError("post was called for an order that should be held")
+
+
+def findings_of(conn, guid):
+    rows = conn.execute(
+        "select line_no, severity, message from review_finding where guid = ?", (guid,)
+    ).fetchall()
+    return [tuple(row) for row in rows]
+
+
+def set_status(conn, po_number, status):
+    with conn:
+        conn.execute(
+            "update order_header set status = ? where po_number = ?",
+            (status, po_number),
+        )
+
+
+def review_must_not_be_called(order):
+    raise AssertionError("review_order was called for an approved order")
+
+
 def test_new_order_is_posted(conn, monkeypatch):
     monkeypatch.setattr(requests, "post", fake_post_ok)
     order = load("good.850")
@@ -60,31 +97,6 @@ def test_already_posted_is_rejected(conn, monkeypatch):
     process_order(conn, load("good.850"), URL, "key")
     assert process_order(conn, load("good.850"), URL, "key") == 3
     assert conn.execute("select count(*) from order_header").fetchone()[0] == 1
-
-
-@pytest.fixture(autouse=True)
-def no_findings(monkeypatch):
-    """By default the model finds nothing; tests that need findings override this."""
-    monkeypatch.setattr(
-        pipeline, "review_order", lambda order: OrderReview(summary="ok", findings=[])
-    )
-
-
-def fake_review(*findings):
-    """Return a fake review_order that reports the given findings."""
-    review = OrderReview(summary="test review", findings=list(findings))
-    return lambda order: review
-
-
-def fake_post_must_not_be_called(*args, **kwargs):
-    raise AssertionError("post was called for an order that should be held")
-
-
-def findings_of(conn, guid):
-    rows = conn.execute(
-        "select line_no, severity, message from review_finding where guid = ?", (guid,)
-    ).fetchall()
-    return [tuple(row) for row in rows]
 
 
 def test_high_finding_holds_order(conn, monkeypatch):
@@ -127,18 +139,6 @@ def test_review_unavailable_still_posts(conn, monkeypatch):
     assert process_order(conn, order, URL, "key") == 0
     assert status_of(conn, order.po_number) == "posted"
     assert findings_of(conn, order.guid) == []
-
-
-def set_status(conn, po_number, status):
-    with conn:
-        conn.execute(
-            "update order_header set status = ? where po_number = ?",
-            (status, po_number),
-        )
-
-
-def review_must_not_be_called(order):
-    raise AssertionError("review_order was called for an approved order")
 
 
 def test_held_order_stays_held_on_rerun(conn, monkeypatch):

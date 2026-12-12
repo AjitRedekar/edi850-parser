@@ -146,9 +146,7 @@ def parse_850(file_path):
                     )
 
     if is_format_850:
-        order.guid = "GU_" + str(uuid.uuid4())  # Generate a unique GUID for the order
         order.lines = po_lines
-
         return order
     else:
         return None  # Return None if the file is not a valid 850 EDI file
