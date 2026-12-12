@@ -1,13 +1,11 @@
-import sqlite3
-from db import init_db, update_status, load_status
-from models import Order
+import sys
+from db import reject_order
 
+if __name__ == "__main__":
+    try:
+        guid = sys.argv[1]
+    except IndexError:
+        print(f"Missing order guid as parameter. Usage: {sys.argv[0]} <order_guid>")
+        raise SystemExit(1)  # Exit the program if no guid is provided
 
-def reject_order(conn: sqlite3.Connection, order: Order) -> bool:
-    """Reject an order by updating its status to 'rejected'."""
-    init_db(conn)
-    if load_status(conn, order.guid) == "held":
-        return update_status(conn, order.guid, "rejected")
-    else:
-        print("Order is not held; cannot reject.")
-        return False
+    reject_order(guid)
