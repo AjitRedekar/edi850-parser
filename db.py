@@ -4,7 +4,7 @@ from datetime import date
 from decimal import Decimal
 
 
-from models import Address, Order, OrderLine
+from models import Address, Order, OrderLine, Finding
 
 SCHEMA = """
 create table if not exists order_header (
@@ -18,7 +18,7 @@ create table if not exists order_header (
     ship_zip text,
     declared_line_count integer,
     status text  not null default 'received'
-    check (status in ('received', 'posted', 'failed'))
+    check (status in ('received', 'posted', 'failed', 'held', 'approved', 'rejected'))
 );
 create table if not exists order_line (
     guid text not null references order_header
@@ -29,6 +29,12 @@ create table if not exists order_line (
     , item text
     , description text
     , primary key (guid, line_no)
+);
+create table if not exists review_finding (
+    guid text not null references order_header
+    , line_no integer
+    , severity text not null check (severity in ('low', 'medium', 'high'))
+    , message text 
 );
 """
 
@@ -146,3 +152,22 @@ def update_status(conn: sqlite3.Connection, guid: str, status: str) -> bool:
             (status, guid),
         )
     return cursor.rowcount == 1
+
+
+def save_findings(conn: sqlite3.Connection, guid: str, findings: list[Finding]) -> None:
+    """Save the findings from an order review."""
+    with conn:
+        conn.execute("delete from review_finding where guid = ?", (guid,))
+        conn.executemany(
+            "insert into review_finding (guid, line_no, severity, message) "
+            "values (?, ?, ?, ?)",
+            [
+                (
+                    guid,
+                    f.line_no,
+                    f.severity,
+                    f.message,
+                )
+                for f in findings
+            ],
+        )

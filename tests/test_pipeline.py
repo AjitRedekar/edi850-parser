@@ -6,10 +6,20 @@ import requests
 
 from edi850 import parse_850
 from fakes import FakeResponse, fake_post_failing, fake_post_ok
+
+from models import Order, Finding, OrderReview
+import pipeline
 from pipeline import process_order
 
 DATA = Path(__file__).parent / "data"
 URL = "https://example.test/orders"
+
+
+def load(name: str) -> Order:
+    """Parse a test file; fail the test clearly if it isn't a valid 850."""
+    order = parse_850(DATA / name)
+    assert order is not None, f"{name} did not parse"
+    return order
 
 
 @pytest.fixture
@@ -27,18 +37,18 @@ def status_of(conn, po_number):
 
 def test_new_order_is_posted(conn, monkeypatch):
     monkeypatch.setattr(requests, "post", fake_post_ok)
-    order = parse_850(DATA / "good.850")
+    order = load("good.850")
     assert process_order(conn, order, URL, "key") == 0
     assert status_of(conn, order.po_number) == "posted"
 
 
 def test_failed_post_then_retry(conn, monkeypatch):
-    first = parse_850(DATA / "good.850")
+    first = load("good.850")
     monkeypatch.setattr(requests, "post", fake_post_failing)
     assert process_order(conn, first, URL, "key") == 1
     assert status_of(conn, first.po_number) == "received"
 
-    retry = parse_850(DATA / "good.850")  # a new parse: new guid
+    retry = load("good.850")  # a new parse: new guid
     monkeypatch.setattr(requests, "post", fake_post_ok)
     assert process_order(conn, retry, URL, "key") == 0
     assert status_of(conn, first.po_number) == "posted"
@@ -47,6 +57,73 @@ def test_failed_post_then_retry(conn, monkeypatch):
 
 def test_already_posted_is_rejected(conn, monkeypatch):
     monkeypatch.setattr(requests, "post", fake_post_ok)
-    process_order(conn, parse_850(DATA / "good.850"), URL, "key")
-    assert process_order(conn, parse_850(DATA / "good.850"), URL, "key") == 3
+    process_order(conn, load("good.850"), URL, "key")
+    assert process_order(conn, load("good.850"), URL, "key") == 3
     assert conn.execute("select count(*) from order_header").fetchone()[0] == 1
+
+
+@pytest.fixture(autouse=True)
+def no_findings(monkeypatch):
+    """By default the model finds nothing; tests that need findings override this."""
+    monkeypatch.setattr(
+        pipeline, "review_order", lambda order: OrderReview(summary="ok", findings=[])
+    )
+
+
+def fake_review(*findings):
+    """Return a fake review_order that reports the given findings."""
+    review = OrderReview(summary="test review", findings=list(findings))
+    return lambda order: review
+
+
+def fake_post_must_not_be_called(*args, **kwargs):
+    raise AssertionError("post was called for an order that should be held")
+
+
+def findings_of(conn, guid):
+    rows = conn.execute(
+        "select line_no, severity, message from review_finding where guid = ?", (guid,)
+    ).fetchall()
+    return [tuple(row) for row in rows]
+
+
+def test_high_finding_holds_order(conn, monkeypatch):
+    monkeypatch.setattr(
+        pipeline,
+        "review_order",
+        fake_review(
+            Finding(line_no=2, severity="high", message="Price is 100x the others")
+        ),
+    )
+    monkeypatch.setattr(requests, "post", fake_post_must_not_be_called)
+
+    order = load("good_hp.850")
+    assert process_order(conn, order, URL, "key") == 4
+    assert status_of(conn, order.po_number) == "held"
+    assert findings_of(conn, order.guid) == [(2, "high", "Price is 100x the others")]
+
+
+def test_low_finding_is_saved_and_order_posted(conn, monkeypatch):
+    monkeypatch.setattr(
+        pipeline,
+        "review_order",
+        fake_review(
+            Finding(line_no=None, severity="low", message="Ship-to has no phone")
+        ),
+    )
+    monkeypatch.setattr(requests, "post", fake_post_ok)
+
+    order = load("good.850")
+    assert process_order(conn, order, URL, "key") == 0
+    assert status_of(conn, order.po_number) == "posted"
+    assert findings_of(conn, order.guid) == [(None, "low", "Ship-to has no phone")]
+
+
+def test_review_unavailable_still_posts(conn, monkeypatch):
+    monkeypatch.setattr(pipeline, "review_order", lambda order: None)
+    monkeypatch.setattr(requests, "post", fake_post_ok)
+
+    order = load("good.850")
+    assert process_order(conn, order, URL, "key") == 0
+    assert status_of(conn, order.po_number) == "posted"
+    assert findings_of(conn, order.guid) == []

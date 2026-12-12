@@ -1,3 +1,4 @@
+import uuid
 from dataclasses import dataclass, field
 from decimal import Decimal
 from datetime import date
@@ -34,7 +35,7 @@ class Order:
     po_date: date | None = None
     ship_to: Address = field(default_factory=Address)
     lines: list[OrderLine] = field(default_factory=list)
-    guid: str | None = None
+    guid: str = field(default_factory=lambda: f"GU_{uuid.uuid4()}")
     declared_line_count: int | None = None
 
 

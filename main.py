@@ -81,9 +81,9 @@ if __name__ == "__main__":
         raise SystemExit(2)  # exit the program if validation failed
 
     if os.environ.get("ANTHROPIC_API_KEY"):
-        # summary = summarize_order(order)
-        # if summary:
-        #     print(summary)
+        summary = summarize_order(order)
+        if summary:
+            print(summary)
 
         review = review_order(order)
         if review:

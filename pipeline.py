@@ -4,8 +4,9 @@ import sqlite3
 from dataclasses import asdict
 
 from api_post import post_order
-from db import init_db, save_order, update_status
-from models import Order
+from db import init_db, save_order, update_status, save_findings
+from models import Order, OrderReview
+from llm import review_order
 
 
 def process_order(
@@ -21,6 +22,16 @@ def process_order(
 
     if row is None:
         save_order(conn, order)  # new order, status 'received'
+
+        review = review_order(order)  # review from Anthropic llm
+        if review:
+            if review.findings:
+                save_findings(conn, order.guid, review.findings)
+
+                if any(f.severity == "high" for f in review.findings):
+                    update_status(conn, order.guid, "held")
+                    return 4  # exit code for held order due to high severity findings
+
     elif row["status"] == "received":
         order.guid = row["guid"]  # retry: reuse the stored guid
     else:

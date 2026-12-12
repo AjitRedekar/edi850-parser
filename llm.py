@@ -69,4 +69,7 @@ def review_order(order: Order) -> OrderReview | None:
     if response.stop_reason == "max_tokens":
         print("Warning: response was cut off by max_tokens")
 
+    if response.parsed_output is None:
+        print("Order review unavailable: no structured result returned")
+
     return response.parsed_output  # an OrderReview object, not text
