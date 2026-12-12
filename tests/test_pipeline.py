@@ -10,6 +10,7 @@ from fakes import fake_post_failing, fake_post_ok
 from models import Order, Finding, OrderReview
 import pipeline
 from pipeline import process_order
+from db import change_held_status
 
 DATA = Path(__file__).parent / "data"
 URL = "https://example.test/orders"
@@ -58,14 +59,6 @@ def findings_of(conn, guid):
         "select line_no, severity, message from review_finding where guid = ?", (guid,)
     ).fetchall()
     return [tuple(row) for row in rows]
-
-
-def set_status(conn, po_number, status):
-    with conn:
-        conn.execute(
-            "update order_header set status = ? where po_number = ?",
-            (status, po_number),
-        )
 
 
 def review_must_not_be_called(order):
@@ -162,7 +155,10 @@ def test_approved_order_posts_without_review(conn, monkeypatch):
     )
     order = load("good_hp.850")
     assert process_order(conn, order, URL, "key") == 4
-    set_status(conn, order.po_number, "approved")  # what approve.py will do
+    if order.po_number:
+        change_held_status(
+            conn, order.po_number, "approved", "by_test"
+        )  # what approve.py will do
 
     monkeypatch.setattr(pipeline, "review_order", review_must_not_be_called)
     monkeypatch.setattr(requests, "post", fake_post_ok)
@@ -178,7 +174,8 @@ def test_rejected_order_is_never_posted(conn, monkeypatch):
     )
     order = load("good_hp.850")
     process_order(conn, order, URL, "key")
-    set_status(conn, order.po_number, "rejected")
+    if order.po_number:
+        change_held_status(conn, order.po_number, "rejected", "by_test")
 
     monkeypatch.setattr(requests, "post", fake_post_must_not_be_called)
     assert process_order(conn, load("good_hp.850"), URL, "key") == 5

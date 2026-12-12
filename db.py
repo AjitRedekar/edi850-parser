@@ -184,6 +184,9 @@ def change_held_status(
     conn: sqlite3.Connection, po_number: str, new_status: str, by_user: str
 ) -> bool:
     """Move a held order to 'approved' or 'rejected'; False if it isn't held."""
+    if new_status not in ("approved", "rejected"):
+        raise ValueError(f"cannot change a held order to {new_status!r}")
+
     with conn:
         cursor = conn.execute(
             "update order_header set status = ?, approved_by = ?, approved_at = datetime('now')"
@@ -210,23 +213,3 @@ def save_findings(conn: sqlite3.Connection, guid: str, findings: list[Finding]) 
                 for f in findings
             ],
         )
-
-
-def approve_order(guid: str) -> bool:
-    """Approve an order by updating its status to 'approved'."""
-    with closing(sqlite3.connect("orders.db")) as conn:
-        if load_status(conn, guid) == "held":
-            return update_status(conn, guid, "approved")
-        else:
-            print("Order is not held; cannot approve.")
-            return False
-
-
-def reject_order(guid: str) -> bool:
-    """Reject an order by updating its status to 'rejected'."""
-    with closing(sqlite3.connect("orders.db")) as conn:
-        if load_status(conn, guid) == "held":
-            return update_status(conn, guid, "rejected")
-        else:
-            print("Order is not held; cannot reject.")
-            return False

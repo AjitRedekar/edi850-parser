@@ -13,7 +13,7 @@ if __name__ == "__main__":
     by_user = sys.argv[2]
     with closing(sqlite3.connect("orders.db")) as conn:
         if change_held_status(conn, po_number, "rejected", by_user):
-            print(f"PO {po_number} rejected; it will be posted on the next run.")
+            print(f"PO {po_number} rejected; it will not be posted.")
             raise SystemExit(0)
 
     print(f"PO {po_number} is not held; nothing rejected.")

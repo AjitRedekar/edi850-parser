@@ -99,6 +99,7 @@ def order_to_review():
 
 
 def test_review_order_returns_findings(monkeypatch, order_to_review):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
     expected = OrderReview(
         summary="Order from ACME for 3 items.",
         findings=[Finding(line_no=2, severity="high", message="Price is too high")],
@@ -108,10 +109,13 @@ def test_review_order_returns_findings(monkeypatch, order_to_review):
         return FakeParsedResponse(expected)
 
     monkeypatch.setattr(llm.client.messages, "parse", fake_parse)
-
     result = llm.review_order(order_to_review)
-
     assert result == expected
+
+
+def test_review_without_key_returns_none(monkeypatch, order_to_review):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    assert llm.review_order(order_to_review) is None
 
 
 def test_api_error_in_review_order_returns_none(

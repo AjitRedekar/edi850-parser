@@ -85,14 +85,6 @@ if __name__ == "__main__":
         if summary:
             print(summary)
 
-        review = review_order(order)
-        if review:
-            print(review.summary)
-            for finding in review.findings:
-                print(
-                    f"Severity: {finding.severity}, line_no: {finding.line_no}, Message: {finding.message}"
-                )
-
     else:
         print("ANTHROPIC_API_KEY not set; skipping summary.")
 

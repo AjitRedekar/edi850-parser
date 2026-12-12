@@ -1,3 +1,4 @@
+import os
 import anthropic
 import json
 from dataclasses import asdict
@@ -50,6 +51,9 @@ def summarize_order(order: Order) -> str | None:
 
 
 def review_order(order: Order) -> OrderReview | None:
+    if not os.environ.get("ANTHROPIC_API_KEY"):
+        print("ANTHROPIC_API_KEY not set; skipping order review.")
+        return None
     content = (
         "Review this EDI 850 purchase order.\n\n"
         f"<order>\n{json.dumps(asdict(order), indent=2, default=str)} \n</order> "
