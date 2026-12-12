@@ -127,3 +127,58 @@ def test_review_unavailable_still_posts(conn, monkeypatch):
     assert process_order(conn, order, URL, "key") == 0
     assert status_of(conn, order.po_number) == "posted"
     assert findings_of(conn, order.guid) == []
+
+
+def set_status(conn, po_number, status):
+    with conn:
+        conn.execute(
+            "update order_header set status = ? where po_number = ?",
+            (status, po_number),
+        )
+
+
+def review_must_not_be_called(order):
+    raise AssertionError("review_order was called for an approved order")
+
+
+def test_held_order_stays_held_on_rerun(conn, monkeypatch):
+    monkeypatch.setattr(
+        pipeline,
+        "review_order",
+        fake_review(Finding(line_no=2, severity="high", message="price")),
+    )
+    monkeypatch.setattr(requests, "post", fake_post_must_not_be_called)
+
+    assert process_order(conn, load("good_hp.850"), URL, "key") == 4
+    assert process_order(conn, load("good_hp.850"), URL, "key") == 4
+    assert status_of(conn, load("good_hp.850").po_number) == "held"
+
+
+def test_approved_order_posts_without_review(conn, monkeypatch):
+    monkeypatch.setattr(
+        pipeline,
+        "review_order",
+        fake_review(Finding(line_no=2, severity="high", message="price")),
+    )
+    order = load("good_hp.850")
+    assert process_order(conn, order, URL, "key") == 4
+    set_status(conn, order.po_number, "approved")  # what approve.py will do
+
+    monkeypatch.setattr(pipeline, "review_order", review_must_not_be_called)
+    monkeypatch.setattr(requests, "post", fake_post_ok)
+    assert process_order(conn, load("good_hp.850"), URL, "key") == 0
+    assert status_of(conn, order.po_number) == "posted"
+
+
+def test_rejected_order_is_never_posted(conn, monkeypatch):
+    monkeypatch.setattr(
+        pipeline,
+        "review_order",
+        fake_review(Finding(line_no=2, severity="high", message="price")),
+    )
+    order = load("good_hp.850")
+    process_order(conn, order, URL, "key")
+    set_status(conn, order.po_number, "rejected")
+
+    monkeypatch.setattr(requests, "post", fake_post_must_not_be_called)
+    assert process_order(conn, load("good_hp.850"), URL, "key") == 5
