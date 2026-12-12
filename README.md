@@ -1,5 +1,7 @@
 # EDI 850 Order Pipeline with AI Review
 
+https://youtu.be/ziudlScV0ek
+
 A Python pipeline that reads X12 EDI 850 purchase orders, validates them with business rules, has an LLM (Claude) review them for anything unusual, stores them in SQLite and posts them to a REST API. Orders the model flags as high risk are held until a person approves or rejects them.
 
 ```text
