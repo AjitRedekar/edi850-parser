@@ -14,7 +14,7 @@ from edi850 import parse_850
 
 from validate import validate_order
 from pipeline import process_order
-from llm import summarize_order, review_order
+from llm import summarize_order
 
 
 def print_po_lines(po_lines):

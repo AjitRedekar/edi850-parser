@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from db import (
+    MIGRATIONS,
     init_db,
     load_order,
     save_order,
@@ -83,3 +84,32 @@ def test_only_held_orders_can_change(conn):
     save_order(conn, order)  # status 'received'
     if order.po_number:
         assert change_held_status(conn, order.po_number, "approved", "by_test") is False
+
+
+def test_upgrade_keeps_existing_orders():
+    conn = sqlite3.connect(":memory:")
+
+    # A database as it was at version 1, holding one order
+    conn.executescript(MIGRATIONS[0])
+    conn.execute("pragma user_version = 1")
+    order = load("good.850")
+    conn.execute(
+        "insert into order_header (guid, po_number) values (?, ?)",
+        (order.guid, order.po_number),
+    )
+    conn.commit()
+
+    init_db(conn)
+
+    assert conn.execute("pragma user_version").fetchone()[0] == len(MIGRATIONS)
+    row = conn.execute(
+        "select po_number, status, approved_by from order_header where guid = ?",
+        (order.guid,),
+    ).fetchone()
+    assert row == (order.po_number, "received", None)
+    conn.close()
+
+
+def test_init_db_twice_changes_nothing(conn):
+    init_db(conn)
+    assert conn.execute("pragma user_version").fetchone()[0] == len(MIGRATIONS)
