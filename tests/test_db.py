@@ -3,11 +3,25 @@ from pathlib import Path
 
 import pytest
 
-from db import init_db, load_order, save_order, order_summary
+from db import (
+    init_db,
+    load_order,
+    save_order,
+    order_summary,
+    update_status,
+    change_held_status,
+)
 from edi850 import parse_850
 from models import Order
 
 DATA = Path(__file__).parent / "data"
+
+
+def load(name: str) -> Order:
+    """Parse a test file; fail the test clearly if it isn't a valid 850."""
+    order = parse_850(DATA / name)
+    assert order is not None, f"{name} did not parse"
+    return order
 
 
 @pytest.fixture
@@ -20,7 +34,7 @@ def conn():
 
 
 def test_save_and_load_round_trip(conn):
-    order = parse_850(DATA / "good.850")
+    order = load("good.850")
     save_order(conn, order)
     assert load_order(conn, order.guid) == order
 
@@ -30,7 +44,7 @@ def test_load_unknown_guid_returns_none(conn):
 
 
 def test_duplicate_PO_error_raise(conn):
-    order = parse_850(DATA / "good.850")
+    order = load("good.850")
     save_order(conn, order)
 
     with pytest.raises(sqlite3.IntegrityError):
@@ -41,7 +55,7 @@ def test_duplicate_PO_error_raise(conn):
 
 
 def test_order_summary(conn):
-    order = parse_850(DATA / "bad.850")  # 2 lines saved, CTT says 3
+    order = load("bad.850")  # 2 lines saved, CTT says 3
     save_order(conn, order)
     save_order(conn, Order(guid="g0", po_number="0000000001"))  # no lines
 
@@ -49,3 +63,23 @@ def test_order_summary(conn):
         ("g0", "0000000001", 0),
         (order.guid, "4500123456", 2),
     ]
+
+
+def test_held_order_can_be_approved(conn):
+    order = load("good.850")
+
+    save_order(conn, order)
+    update_status(conn, order.guid, "held")
+
+    if order.po_number:
+        assert change_held_status(conn, order.po_number, "approved", "by_test") is True
+        assert (
+            change_held_status(conn, order.po_number, "approved", "by_test") is False
+        )  # already approved
+
+
+def test_only_held_orders_can_change(conn):
+    order = load("good.850")
+    save_order(conn, order)  # status 'received'
+    if order.po_number:
+        assert change_held_status(conn, order.po_number, "approved", "by_test") is False

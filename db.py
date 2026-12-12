@@ -7,42 +7,67 @@ from decimal import Decimal
 
 from models import Address, Order, OrderLine, Finding
 
-SCHEMA = """
-create table if not exists order_header (
-    guid text primary key,
-    po_number text unique not null,
-    po_date text,
-    ship_name text,
-    ship_address text,
-    ship_city text,
-    ship_state text,
-    ship_zip text,
-    declared_line_count integer,
-    status text  not null default 'received'
-    check (status in ('received', 'posted', 'failed', 'held', 'approved', 'rejected'))
-);
-create table if not exists order_line (
-    guid text not null references order_header
-    , line_no integer not null
-    , qty integer not null
-    , uom text
-    , price text not null
-    , item text
-    , description text
-    , primary key (guid, line_no)
-);
-create table if not exists review_finding (
-    guid text not null references order_header
-    , line_no integer
-    , severity text not null check (severity in ('low', 'medium', 'high'))
-    , message text not null
-);
-"""
+MIGRATIONS = [
+    # version 1: initial schema
+    """
+    create table if not exists order_header (
+        guid text primary key,
+        po_number text unique not null,
+        po_date text,
+        ship_name text,
+        ship_address text,
+        ship_city text,
+        ship_state text,
+        ship_zip text,
+        declared_line_count integer
+        
+        
+    );
+    create table if not exists order_line (
+        guid text not null references order_header
+        , line_no integer not null
+        , qty integer not null
+        , uom text
+        , price text not null
+        , item text
+        , description text
+        , primary key (guid, line_no)
+    );
+    create table if not exists review_finding (
+        guid text not null references order_header
+        , line_no integer
+        , severity text not null check (severity in ('low', 'medium', 'high'))
+        , message text not null
+    );
+    """,
+    # version 2: add status column to order_header
+    """
+    alter table order_header add column status text not null default 'received'
+    check (status in ('received', 'posted', 'failed', 'held', 'approved', 'rejected'));
+    """,
+    # version 3: add approved_by and approved_at columns to order_header
+    """
+    alter table order_header add column approved_by text;
+    alter table order_header add column approved_at text;
+    """,
+    # version 4: faster lookups of held orders
+    """
+    create index if not exists idx_order_status on order_header (status);
+    """,
+]
 
 
 def init_db(conn: sqlite3.Connection) -> None:
-    """Create the tables if they don't exist yet."""
-    conn.executescript(SCHEMA)
+    """Bring the database up to the latest schema version."""
+    current = conn.execute("pragma user_version").fetchone()[0]
+    for version, script in enumerate(MIGRATIONS[current:], start=current + 1):
+        try:
+            conn.executescript(
+                f"begin;\n{script}\npragma user_version = {version};\ncommit;"
+            )
+        except sqlite3.Error:
+            conn.rollback()
+            raise
 
 
 def save_order(conn: sqlite3.Connection, order: Order) -> None:
@@ -155,13 +180,17 @@ def update_status(conn: sqlite3.Connection, guid: str, status: str) -> bool:
     return cursor.rowcount == 1
 
 
-def load_status(conn: sqlite3.Connection, guid: str) -> str | None:
-    """Return the order's status, or None if no order has that guid."""
-    conn.row_factory = sqlite3.Row
-    row = conn.execute(
-        "select status from order_header where guid = ?", (guid,)
-    ).fetchone()
-    return row["status"] if row else None
+def change_held_status(
+    conn: sqlite3.Connection, po_number: str, new_status: str, by_user: str
+) -> bool:
+    """Move a held order to 'approved' or 'rejected'; False if it isn't held."""
+    with conn:
+        cursor = conn.execute(
+            "update order_header set status = ?, approved_by = ?, approved_at = datetime('now')"
+            " where po_number = ? and status = 'held'",
+            (new_status, by_user, po_number),
+        )
+    return cursor.rowcount == 1
 
 
 def save_findings(conn: sqlite3.Connection, guid: str, findings: list[Finding]) -> None:

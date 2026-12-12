@@ -1,11 +1,20 @@
+import sqlite3
 import sys
-from db import reject_order
+from contextlib import closing
+
+from db import change_held_status
 
 if __name__ == "__main__":
-    try:
-        guid = sys.argv[1]
-    except IndexError:
-        print(f"Missing order guid as parameter. Usage: {sys.argv[0]} <order_guid>")
-        raise SystemExit(1)  # Exit the program if no guid is provided
+    if len(sys.argv) != 3:
+        print(f"Usage: python {sys.argv[0]} <po_number> <by_user>")
+        raise SystemExit(1)
 
-    reject_order(guid)
+    po_number = sys.argv[1]
+    by_user = sys.argv[2]
+    with closing(sqlite3.connect("orders.db")) as conn:
+        if change_held_status(conn, po_number, "rejected", by_user):
+            print(f"PO {po_number} rejected; it will be posted on the next run.")
+            raise SystemExit(0)
+
+    print(f"PO {po_number} is not held; nothing rejected.")
+    raise SystemExit(1)
